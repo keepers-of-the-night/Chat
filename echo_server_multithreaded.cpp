@@ -1,5 +1,6 @@
 #include <iostream>
 #include <string>
+#include <thread>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -47,13 +48,54 @@ SOCKET createServerSocket(int port){
     return listenSocket;
 }
 
+void clientHandler(SOCKET clientSocket, sockaddr_in clientAddr){
+    char clientIP[INET_ADDRSTRLEN];
+    inet_ntop(AF_INET, &(clientAddr.sin_addr), clientIP, INET_ADDRSTRLEN);
+    std::cout << "Новое подключение: " << clientIP << ":" << ntohs(clientAddr.sin_port) 
+              << " (поток: " << std::this_thread::get_id() << ")" << std::endl;
+
+    char buffer[BUFFER_SIZE];
+    int bytesReceived;
+    bool running = true;
+
+    while(running){
+        bytesReceived = recv(clientSocket, buffer, BUFFER_SIZE - 1, 0);
+        if (bytesReceived == SOCKET_ERROR) {
+            std::cerr << "Ошибка recv (клиент " << clientIP << "): " << WSAGetLastError() << std::endl;
+            break;
+        } else if(bytesReceived == 0){
+            std::cout << "Клиент " << clientIP << " отключился." << std::endl;
+            break;
+        }
+
+        buffer[bytesReceived] = '\0';
+        std::string message(buffer);
+
+        if(message == "exit"){
+            std::cout << "Клиент " << clientIP << " запросил exit." << std::endl;
+            break;
+        }
+
+        int bytesSent = send(clientSocket, buffer, bytesReceived, 0);
+        if(bytesSent == SOCKET_ERROR){
+            std::cerr << "Ошибка send (клиент " << clientIP << "): " << WSAGetLastError() << std::endl;
+            break;
+        }
+
+        std::cout << "Эхо для " << clientIP << ": " << message << std::endl;
+    }
+
+    closesocket(clientSocket);
+    std::cout << "Поток для клиента " << clientIP << " завершён." << std::endl;
+}
+
 int main(){
     #ifdef _WIN32
         SetConsoleOutputCP(CP_UTF8);
         SetConsoleCP(CP_UTF8);
     #endif
-
-    if(!initializeWinsock()){
+    
+    if (!initializeWinsock()){
         return 1;
     }
 
@@ -63,59 +105,27 @@ int main(){
         return 1;
     }
 
-    std::cout << "Сервер запущен на порту " << DEFAULT_PORT << ". Ожидание подключения...\n";
+    std::cout << "Многопоточный сервер запущен на порту " << DEFAULT_PORT 
+              << ". Ожидание подключений..." << std::endl;
 
-    sockaddr_in clientAddr;
-    int clientAddrSize = sizeof(clientAddr);
-    SOCKET clientSocket = accept(listenSocket, reinterpret_cast<sockaddr*>(&clientAddr), &clientAddrSize);
-    if(clientSocket == INVALID_SOCKET){
-        std::cerr << "Ошибка accept: " << WSAGetLastError() << std::endl;
-        closesocket(listenSocket);
-        WSACleanup();
-        return 1;
+    while(true){
+        sockaddr_in clientAddr;
+        int clientAddrSize = sizeof(clientAddr);
+        SOCKET clientSocket = accept(listenSocket, reinterpret_cast<sockaddr*>(&clientAddr), &clientAddrSize);
+        if(clientSocket == INVALID_SOCKET){
+            std::cerr << "Ошибка accept: " << WSAGetLastError() << std::endl;
+            break;
+        }
+
+        std::thread clientThread(clientHandler, clientSocket, clientAddr);
+        clientThread.detach();
+
     }
 
-    char clientIP[INET_ADDRSTRLEN];
-    inet_ntop(AF_INET, &(clientAddr.sin_addr), clientIP, INET_ADDRSTRLEN);
-    std::cout << "Подключился клиент: " << clientIP << ":" << ntohs(clientAddr.sin_port) << std::endl;
-
-    char buffer[BUFFER_SIZE];
-    int bytesReceived;
-    bool running = true;
-
-    while(running){
-        bytesReceived = recv(clientSocket, buffer, BUFFER_SIZE - 1, 0);
-        if(bytesReceived == SOCKET_ERROR){
-            std::cerr << "Ошибка recv: " << WSAGetLastError() << std::endl;
-            break;
-        }
-        else if(bytesReceived == 0){
-            std::cout << "Клиент отключился.\n";
-            break;
-        }
-
-        buffer[bytesReceived] = '\0';
-        std::string message(buffer);
-
-        if(message == "exit"){
-            std::cout << "Получена команда exit. Завершаем соединение.\n";
-            break;
-        }
-
-        int bytesSent = send(clientSocket, buffer, bytesReceived, 0);
-        if(bytesSent == SOCKET_ERROR){
-            std::cerr << "Ошибка send: " << WSAGetLastError() << std::endl;
-            break;
-        }
-        std::cout << "Эхо: " << message << std::endl;
-    }
-
-    closesocket(clientSocket);
     closesocket(listenSocket);
     WSACleanup();
 
-    std::cout << "Сервер завершил работу.\n";
-
+    std::cout << "Сервер завершил работу." << std::endl;
     system("pause");
     return 0;
 }
