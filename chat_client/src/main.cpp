@@ -5,9 +5,11 @@
 #include <thread>
 #include <atomic>
 #include <windows.h>
+#include <cstdlib>
 
 int main(int argc, char* argv[])
 {
+    system("chcp 65001 > nul");
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
 

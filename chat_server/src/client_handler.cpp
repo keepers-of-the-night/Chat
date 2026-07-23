@@ -48,8 +48,15 @@ void clientHandler(SOCKET clientSocket, sockaddr_in clientAddr, ClientManager& m
             break;
         }
 
-        std::string clean = filterTelnetData(buffer, bytesReceived);
+        std::string clean(buffer, bytesReceived);
         if(clean.empty()) continue;
+        
+        std::cout << "[RAW] bytesReceived=" << bytesReceived << " : ";
+        for(int i=0; i<bytesReceived; ++i)
+            std::cout << std::hex << (unsigned int)(unsigned char)buffer[i] << " ";
+        std::cout << std::dec << std::endl;
+
+        std::cout << "[CLEAN] size=" << clean.size() << " : " << clean << std::endl;
 
         inputBuffer.append(clean);
 
