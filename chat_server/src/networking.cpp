@@ -1,6 +1,6 @@
 #include "networking.h"
 #include <iostream>
-#include <ws2tcpip.h>   // для inet_ntop (если используется)
+#include <ws2tcpip.h>
 
 bool initializeWinsock()
 {

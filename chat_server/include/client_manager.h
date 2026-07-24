@@ -1,13 +1,13 @@
 #pragma once
 #include <vector>
-#include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <winsock2.h>
 
 struct ClientInfo
 {
     SOCKET socket;
-    std::string address;  // "IP:port"
+    std::string address;
     std::string nickname;
 };
 
@@ -21,7 +21,9 @@ public:
     bool changeNickname(SOCKET sock, const std::string& newNick);
     std::string getNickname(SOCKET sock) const;
     bool isNicknameTaken(const std::string& nick) const;
+    void closeAllSockets();
+
 private:
     std::vector<ClientInfo> clients;
-    mutable std::mutex mtx;
+    mutable std::shared_mutex mtx;
 };

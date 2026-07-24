@@ -6,7 +6,6 @@
 #include <fcntl.h>
 #include <iostream>
 
-// Конвертация широкой строки (UTF-16) в UTF-8
 std::string wstringToUtf8(const std::wstring& wstr)
 {
     if(wstr.empty()) return std::string();
@@ -18,7 +17,6 @@ std::string wstringToUtf8(const std::wstring& wstr)
 
 void senderThread(SOCKET sock, std::atomic<bool>& running)
 {
-    // Переключаем ввод в широкий режим
     _setmode(_fileno(stdin), _O_U16TEXT);
 
     std::wstring winput;

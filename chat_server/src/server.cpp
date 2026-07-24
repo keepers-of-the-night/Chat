@@ -4,11 +4,16 @@
 #include "client_manager.h"
 #include <iostream>
 #include <thread>
+#include <atomic>
+
+extern std::atomic<bool> serverRunning;
+extern SOCKET g_listenSocket;
+
+static ClientManager manager;
 
 void runServer(int port)
 {
-    if(!initializeWinsock())
-        return;
+    if(!initializeWinsock()) return;
 
     SOCKET listenSocket = createServerSocket(port);
     if(listenSocket == INVALID_SOCKET)
@@ -17,25 +22,38 @@ void runServer(int port)
         return;
     }
 
-    std::cout << "Чат-сервер запущен на порту " << port << ". Ожидание подключений..." << std::endl;
+    g_listenSocket = listenSocket;
 
-    ClientManager manager;
+    std::cout << "Чат-сервер запущен на порту " << port << "." << std::endl;
+    std::cout << "Для остановки нажмите Ctrl+C." << std::endl;
 
-    while(true)
+    while(serverRunning)
     {
         sockaddr_in clientAddr;
         int clientAddrSize = sizeof(clientAddr);
         SOCKET clientSocket = accept(listenSocket, reinterpret_cast<sockaddr*>(&clientAddr), &clientAddrSize);
+        if(!serverRunning)
+            break;
         if(clientSocket == INVALID_SOCKET)
         {
+            if(!serverRunning) break;
             std::cerr << "Ошибка accept: " << WSAGetLastError() << std::endl;
-            break;
+            continue;
         }
         std::thread clientThread(clientHandler, clientSocket, clientAddr, std::ref(manager));
         clientThread.detach();
     }
 
-    closesocket(listenSocket);
+    if(g_listenSocket != INVALID_SOCKET)
+    {
+        closesocket(g_listenSocket);
+        g_listenSocket = INVALID_SOCKET;
+    }
+
+    std::cout << "[Сервер] Отправка уведомления клиентам..." << std::endl;
+    manager.broadcastMessage("[Сервер] Сервер завершает работу.\r\n", INVALID_SOCKET);
+    manager.closeAllSockets();
+
     cleanupWinsock();
-    std::cout << "Сервер завершил работу." << std::endl;
+    std::cout << "[Сервер] Работа завершена." << std::endl;
 }
