@@ -1,10 +1,9 @@
 #include "sender.h"
+#include "utils.h"
 #include <string>
 #include <vector>
 #include <windows.h>
-#include <io.h>
-#include <fcntl.h>
-#include <iostream>
+#include <conio.h>
 
 std::string wstringToUtf8(const std::wstring& wstr)
 {
@@ -17,24 +16,38 @@ std::string wstringToUtf8(const std::wstring& wstr)
 
 void senderThread(SOCKET sock, std::atomic<bool>& running)
 {
-    _setmode(_fileno(stdin), _O_U16TEXT);
-
-    std::wstring winput;
-    while(running && std::getline(std::wcin, winput))
+    inputBuffer.clear();
+    while(running)
     {
+        wint_t ch = _getwch();
         if(!running) break;
-        if(winput == L"/exit")
+        if(ch == L'\r')
         {
-            std::string exitCmd = "/exit\r\n";
-            send(sock, exitCmd.c_str(), static_cast<int>(exitCmd.size()), 0);
-            running = false;
-            break;
+            if(!inputBuffer.empty())
+            {
+                std::string utf8input = wstringToUtf8(inputBuffer);
+                std::string toSend = utf8input + "\r\n";
+                send(sock, toSend.c_str(), (int)toSend.size(), 0);
+                inputBuffer.clear();
+                printWide(L"\r\n");
+            }
+            else
+            {
+                printWide(L"\r\n");
+            }
         }
-        if(!winput.empty())
+        else if(ch == L'\b' || ch == 127)
         {
-            std::string utf8input = wstringToUtf8(winput);
-            std::string toSend = utf8input + "\r\n";
-            send(sock, toSend.c_str(), static_cast<int>(toSend.size()), 0);
+            if(!inputBuffer.empty())
+            {
+                inputBuffer.pop_back();
+                printWide(L"\b \b");
+            }
+        }
+        else if(ch >= 32 && ch < 0xD800)
+        {
+            inputBuffer.push_back(ch);
+            printWide(std::wstring(1, ch));
         }
     }
 }
